@@ -1,87 +1,48 @@
-# HR-Agent — Prototyp
+# HR-Agent
 
-HR-Agent auf SAP BTP: CAP Backend + React Frontend als Prototyp für einen HR-Chatbot, der Personalprozesse auf dem SAP HCM durchführt.
+HR-Agent is a German-language HR automation prototype by [Leon Setkewitz](https://github.com/LeonSet). It combines a React chat interface with the SAP Cloud Application Programming Model (CAP) for SAP BTP. It can check parental leave and part-time requests, extract fields from documents, and simulate submissions to SAP HCM.
 
-## Architektur
+## Teilzeit beantragen
 
-```
-┌─────────────────────────────────────────────────────────────┐
-│  React Frontend (app/)           Vite + TypeScript          │
-│  ├── Chatbot UI (Glassmorphism Design)                      │
-│  ├── Dokument-Upload (Drag & Drop)                          │
-│  └── Extraktions-Ergebnis-Anzeige                           │
-└──────────────────────┬──────────────────────────────────────┘
-                       │ /api/*
-┌──────────────────────▼──────────────────────────────────────┐
-│  CAP Backend (srv/)              Node.js + SQLite/HANA      │
-│  ├── ChatService    (/api/chat)     Konversation            │
-│  ├── DocumentService(/api/documents) vw-doc-ai Integration  │
-│  └── HCMService     (/api/hcm)      SAP HCM (simuliert)    │
-└──────────┬───────────────────────┬──────────────────────────┘
-           │                       │
-    ┌──────▼───────┐       ┌───────▼──────────┐
-    │  vw-doc-ai   │       │  SAP HCM         │
-    │  (SAP BTP)   │       │  (simuliert →     │
-    │  Dokument-   │       │   später echt)    │
-    │  extraktion  │       │                   │
-    └──────────────┘       └──────────────────┘
-```
+Eine Mitarbeiterin möchte ihre Arbeitszeit auf 30 Wochenstunden reduzieren. Fehlt im Antrag der gewünschte Beginn, meldet der HCM-Service, welche Angabe sie nachreichen muss. Bei einer simulierten Einreichung speichert er den Antrag in der lokalen Datenbank. Der Prototyp schreibt keine Daten in ein produktives SAP-HCM-System.
 
-## Quick Start
+## Lokal ausprobieren
+
+Verwende eine aktuelle Version von Node.js 22 oder 24, npm und die [SAP CDS CLI](https://cap.cloud.sap/docs/tools/cds-cli). Falls `cds` fehlt, kannst du die CLI mit `npm install --global @sap/cds-dk@9` installieren.
+
+Starte im Projektverzeichnis das Backend. Der Startbefehl richtet die lokale SQLite-Datenbank ein und startet den CAP-Server auf Port 4004.
 
 ```bash
-# Backend-Abhängigkeiten installieren
-npm install
-
-# Frontend-Abhängigkeiten installieren
+npm ci
 npm run install:app
-
-# CAP Backend starten (Port 4004)
 npm run dev
+```
 
-# React Frontend starten (Port 5173, Proxy → 4004)
+Starte in einem zweiten Terminal im selben Verzeichnis das Frontend.
+
+```bash
 npm run dev:app
 ```
 
-## vw-doc-ai Integration
+Öffne [localhost:5173](http://localhost:5173) und schreibe **„Wie kann ich Teilzeit beantragen?“** Auch ohne API-Schlüssel erhältst du eine regelbasierte Antwort. Unter [localhost:4004/health](http://localhost:4004/health) kannst du prüfen, ob das Backend läuft.
 
-Für die echte Dokumentenverarbeitung via vw-doc-ai folgende Umgebungsvariablen setzen:
+## Optionale Integrationen
 
-```bash
-export VW_DOCAI_URL=https://vw-doc-ai-srv.cfapps.eu10-004.hana.ondemand.com
-export VW_DOCAI_XSUAA_URL=https://vw-ag-hr-digital-services-dev.authentication.eu10.hana.ondemand.com
-export VW_DOCAI_CLIENT_ID=sb-vw-doc-ai!t551846
-export VW_DOCAI_CLIENT_SECRET=<geheim>
-export VW_DOCAI_CLIENT_APP_ID=hr-agent
-```
+Verwende für die Demo ausschließlich fiktive Daten und Beispieldokumente. Je nach Konfiguration können Nachrichten und Dokumentinhalte an externe Dienste gesendet werden. Setze Zugangsdaten nur in der Backend-Umgebung und halte sie aus der Versionsverwaltung heraus.
 
-Ohne diese Variablen läuft der Service im **Simulationsmodus** mit realistischen Testdaten.
+| Funktion | Konfiguration | Ohne Zugangsdaten |
+| --- | --- | --- |
+| Chat mit Werkzeugen für Wissenssuche, Dokumentanalyse und HR-Anträge | `OPENAI_API_KEY`, optional `OPENAI_MODEL` | Regelbasierte Antworten ohne Werkzeugaufrufe |
+| Dokumentenextraktion über vw-doc-ai | `VW_DOCAI_URL`, `VW_DOCAI_XSUAA_URL`, `VW_DOCAI_CLIENT_ID`, `VW_DOCAI_CLIENT_SECRET`, optional `VW_DOCAI_CLIENT_APP_ID` | Simulierte Extraktion mit Beispieldaten |
 
-## Projektstruktur
+## Architektur und Quellcode
 
-```
-├── db/                     CDS Datenmodell
-│   ├── schema.cds          Entitäten (Chat, Dokumente, HCM)
-│   └── data/               Testdaten (Mitarbeiter)
-├── srv/                    CAP Services
-│   ├── services.cds        Service-Definitionen
-│   ├── chat-service.js     Chat (Prototyp: regelbasiert → LLM)
-│   ├── document-service.js Dokumenten-Upload + vw-doc-ai
-│   ├── hcm-service.js      Simuliertes SAP HCM
-│   └── lib/
-│       └── vw-doc-ai-client.js  M2M-Client (OAuth2 + API)
-├── app/                    React Frontend
-│   ├── src/
-│   │   ├── components/     Navbar, Topbar, ChatWindow, FloatingTags
-│   │   ├── styles/         CSS (Glassmorphism Design)
-│   │   └── api.ts          API-Client für CAP Backend
-│   └── vite.config.ts      Dev-Proxy auf CAP
-└── package.json            CAP Root
-```
+- [React und TypeScript](app/src/) bilden die Chatoberfläche. Vite leitet lokale Anfragen unter `/api` an den CAP-Server weiter.
+- [ChatService](srv/chat-service.js) speichert Gespräche und ruft bei konfiguriertem Sprachmodell [Werkzeuge](srv/lib/agent-tools.js) auf.
+- [Dokumentenupload](server.js) legt zuerst einen Vorgang an. Nach Bestätigung des Dokumenttyps startet die Extraktion mit dem passenden [Schema](srv/lib/document-schemas.js). Der [DocumentService](srv/document-service.js) liefert Status und Prüfergebnisse.
+- [HCMService](srv/hcm-service.js) prüft Anträge auf Elternzeit, Teilzeit und Rückkehr in Vollzeit. Alle Einreichungen sind simuliert.
+- [CDS-Datenmodell](db/schema.cds) und [Serviceschnittstellen](srv/services.cds) definieren die Daten und Aktionen des Backends.
 
-## Iterativer Ausbauplan
+## Entwicklungsstand
 
-1. **Phase 1 (aktuell):** Prototyp mit simulierten Antworten + vw-doc-ai Anbindung
-2. **Phase 2:** LLM-Integration für intelligente Konversation
-3. **Phase 3:** Echte SAP HCM Anbindung (SF API / BAPI)
-4. **Phase 4:** Vollständiger HR-Agent mit End-to-End Personalprozessen-demo
+Die Anbindung eines Sprachmodells und die Dokumentenextraktion sind optional verfügbar. Die Anbindung an ein produktives SAP-HCM-System und die durchgängige Bearbeitung echter Personalvorgänge stehen noch aus.
